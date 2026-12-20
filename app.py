@@ -4,8 +4,12 @@ import json
 import logging
 from datetime import datetime, timezone
 from threading import Lock
+from time import perf_counter
 
-from flask import Flask, jsonify, request
+from flask import Flask, Response, g, jsonify, request
+from prometheus_client import (
+    CONTENT_TYPE_LATEST, CollectorRegistry, Counter, Histogram, generate_latest,
+)
 
 
 class JsonFormatter(logging.Formatter):
@@ -22,11 +26,43 @@ def create_app():
     todos = {}
     todos_lock = Lock()
 
+    registry = CollectorRegistry()
+    requests_total = Counter(
+        "http_requests_total", "Number of API requests",
+        ["method", "route", "status"], registry=registry,
+    )
+    request_duration = Histogram(
+        "http_request_duration_seconds", "API request duration in seconds",
+        ["method", "route"], registry=registry,
+        buckets=(0.001, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5),
+    )
+
     handler = logging.StreamHandler()
     handler.setFormatter(JsonFormatter())
     app.logger.handlers = [handler]
     app.logger.setLevel(logging.INFO)
     app.logger.propagate = False
+
+    @app.before_request
+    def start_request_timer():
+        g.request_started_at = perf_counter()
+
+    @app.after_request
+    def record_request_metrics(response):
+        # Health checks and metrics scrapes should not inflate API traffic.
+        if request.path in ("/health", "/metrics"):
+            return response
+
+        route = request.url_rule.rule if request.url_rule else "unmatched"
+        requests_total.labels(request.method, route, response.status_code).inc()
+        request_duration.labels(request.method, route).observe(
+            perf_counter() - g.request_started_at
+        )
+        return response
+
+    @app.get("/metrics")
+    def metrics():
+        return Response(generate_latest(registry), content_type=CONTENT_TYPE_LATEST)
 
     @app.get("/health")
     def health():

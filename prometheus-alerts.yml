@@ -1,0 +1,11 @@
+groups:
+  - name: todo-api
+    rules:
+      - alert: TodoApiDown
+        expr: up{job="todo-api"} == 0
+        for: 30s
+        labels:
+          severity: critical
+        annotations:
+          summary: To-Do API is unreachable
+          description: Prometheus has been unable to scrape the API for 30 seconds.
