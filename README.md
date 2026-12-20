@@ -13,6 +13,21 @@ python app.py
 
 The application listens on port 5000. It stores tasks in memory, so restarting it clears the list.
 
+## Run with Docker Compose
+
+With Docker Desktop or Docker Engine and Compose installed, run:
+
+```sh
+docker compose up --build -d
+docker compose ps
+```
+
+Open `http://localhost:5000/health` to check the application. The Docker health check calls this endpoint every ten seconds. Inspect application logs with `docker compose logs app`.
+
+To stop the container, run `docker compose down`.
+
+The image uses a slim Python 3.12 base and runs Flask through Gunicorn as a non-root user. Gunicorn uses one worker with four threads because tasks are stored in the process's memory.
+
 ## Endpoints
 
 | Method | Path | Purpose |
