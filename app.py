@@ -2,7 +2,9 @@
 
 import json
 import logging
+import os
 from datetime import datetime, timezone
+from logging.handlers import RotatingFileHandler
 from threading import Lock
 from time import perf_counter
 
@@ -37,9 +39,18 @@ def create_app():
         buckets=(0.001, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5),
     )
 
-    handler = logging.StreamHandler()
-    handler.setFormatter(JsonFormatter())
-    app.logger.handlers = [handler]
+    formatter = JsonFormatter()
+    console_handler = logging.StreamHandler()
+    console_handler.setFormatter(formatter)
+    handlers = [console_handler]
+
+    log_file = os.environ.get("APP_LOG_FILE")
+    if log_file:
+        file_handler = RotatingFileHandler(log_file, maxBytes=5_000_000, backupCount=2, encoding="utf-8")
+        file_handler.setFormatter(formatter)
+        handlers.append(file_handler)
+
+    app.logger.handlers = handlers
     app.logger.setLevel(logging.INFO)
     app.logger.propagate = False
 
@@ -96,7 +107,7 @@ def create_app():
         with todos_lock:
             todo = todos.get(task_id)
             if todo is None:
-                app.logger.warning("Task %d was not found", task_id)
+                app.logger.error("Task completion failed: task %d was not found", task_id)
                 return jsonify(error="Task not found"), 404
 
             todo["completed"] = True

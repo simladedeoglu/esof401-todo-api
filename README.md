@@ -38,9 +38,23 @@ Docker Compose also starts Prometheus and Grafana:
 
 The Prometheus counter tracks requests by HTTP method, route and status. The histogram measures response times. The `/health` and `/metrics` endpoints are excluded from the request statistics so automatic checks and scrapes do not inflate user traffic.
 
-Prometheus scrapes `app:5000/metrics` every five seconds and evaluates the `TodoApiDown` alert. Grafana provisions the Prometheus data source and the dashboard from files in this repository, displaying total requests, HTTP errors, average response time, request rates and latency over time. All three published ports bind to localhost. Grafana allows anonymous viewing for the local demonstration.
+Prometheus scrapes `app:5000/metrics` every five seconds and evaluates the `TodoApiDown` alert. Grafana provisions the Prometheus data source and the dashboard from files in this repository, displaying total requests, HTTP errors, average response time, request rates and latency over time. All published ports bind to localhost. Grafana allows anonymous access for the local demonstration.
 
 Generate a normal request with `curl http://localhost:5000/todos` and an error with `curl -X PATCH http://localhost:5000/todos/999`. To generate ongoing demo traffic for one minute, run `python generate_traffic.py --duration 60`. Wait for Prometheus to scrape the metrics before refreshing Grafana.
+
+## Logging with Loki
+
+Docker Compose starts Loki and Grafana Alloy as well. The application writes structured JSON logs to its console and to `/var/log/todo/app.jsonl` when `APP_LOG_FILE` is configured. Alloy tails the file through a read-only shared volume, extracts the log level as a label and forwards the records to Loki. Loki stores logs in a local Docker volume using the TSDB index. Its readiness endpoint is http://localhost:3100/ready, and Alloy's status UI is at http://localhost:12345.
+
+Open the provisioned log dashboard at http://localhost:3000/d/esof401-todo-logs and use the **Log level** and **Search logs** filters. Equivalent LogQL queries can be run through the Loki data source in Grafana Explore when signed in:
+
+```logql
+{job="todo-api"}
+{job="todo-api", level="WARNING"}
+{job="todo-api", level="ERROR"} |= "Task completion failed"
+```
+
+An empty title produces a warning (HTTP 400). Attempting to complete a missing task produces an application-level error log and an HTTP 404 response. The demo traffic script automatically generates normal requests and both kinds of failure.
 
 ## CI pipeline
 
