@@ -42,6 +42,24 @@ Prometheus scrapes `app:5000/metrics` every five seconds and evaluates the `Todo
 
 Generate a normal request with `curl http://localhost:5000/todos` and an error with `curl -X PATCH http://localhost:5000/todos/999`. To generate ongoing demo traffic for one minute, run `python generate_traffic.py --duration 60`. Wait for Prometheus to scrape the metrics before refreshing Grafana.
 
+### Test the availability alert
+
+1. With the Compose services running, open http://localhost:9090/alerts and verify that `TodoApiDown` is inactive.
+2. Run `docker compose stop app` to simulate an application outage. Prometheus continues to run and detects the failed scrape.
+3. Refresh the alerts page. The rule enters `PENDING` and, after the failure persists for 30 seconds, enters `FIRING` with severity `critical`.
+4. Run `docker compose start app` and verify that the API returns to a healthy state at http://localhost:5000/health. The alert returns to `INACTIVE` when Prometheus scrapes the application successfully and reevaluates the rule.
+
+The controlled outage test on December 22, 2026 produced the following observations (local time, UTC+3):
+
+| Time | Prometheus target | Alert state |
+| --- | --- | --- |
+| 00:30:55 | UP | INACTIVE |
+| 00:31:07 | DOWN | PENDING |
+| 00:31:38 | DOWN | FIRING |
+| 00:32:08 | UP | INACTIVE |
+
+The API health endpoint returned `healthy` after recovery. The application stores its tasks in memory, so stopping it clears the current task list.
+
 ## Logging with Loki
 
 Docker Compose starts Loki and Grafana Alloy as well. The application writes structured JSON logs to its console and to `/var/log/todo/app.jsonl` when `APP_LOG_FILE` is configured. Alloy tails the file through a read-only shared volume, extracts the log level as a label and forwards the records to Loki. Loki stores logs in a local Docker volume using the TSDB index. Its readiness endpoint is http://localhost:3100/ready, and Alloy's status UI is at http://localhost:12345.
