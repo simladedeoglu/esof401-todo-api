@@ -2,6 +2,12 @@
 
 A small Flask REST API for the ESOF401 deployment and observability project.
 
+## Architecture
+
+![System architecture showing GitHub Actions, the Docker Compose stack, Prometheus metrics, and log collection through Alloy and Loki](architecture.png)
+
+GitHub Actions builds and tests the repository, packages a Docker image and verifies the application in its runner. The local demonstration starts all five services from the repository with Docker Compose. Prometheus scrapes the application, Alloy forwards its JSON log records to Loki, and Grafana reads both data sources.
+
 ## Run locally
 
 Python 3.12 is recommended. From this directory, run:
